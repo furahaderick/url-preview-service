@@ -10,7 +10,7 @@ app = FastAPI()
 async def get_app_status() -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_200_OK,
-        content={"Status": "Ok"},
+        content={"status": "healthy"},
     )
 
 

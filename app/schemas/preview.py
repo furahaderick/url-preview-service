@@ -7,6 +7,6 @@ class PreviewRequest(BaseModel):
 
 class PreviewResponse(BaseModel):
     url: AnyHttpUrl
-    title: str | None
-    description: str | None
-    favicon: AnyHttpUrl | None
+    title: str | None = None
+    description: str | None = None
+    favicon: AnyHttpUrl | None = None
