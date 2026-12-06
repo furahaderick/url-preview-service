@@ -3,7 +3,12 @@ import socket
 
 import pytest
 
-from app.services.validator_service import resolve_and_validate_hostname, validate_url
+from app.services.validator_service import (
+    resolve_and_validate_hostname,
+    validate_redirect_url,
+    validate_response_content_type,
+    validate_url,
+)
 
 
 @pytest.mark.parametrize(
@@ -289,3 +294,123 @@ async def test_dns_resolution_timeout(monkeypatch):
 
     with pytest.raises(TimeoutError, match="DNS resolution timed out"):
         await resolve_and_validate_hostname("example.com")
+
+
+# Redirect URL validation tests
+BASE_URL = "https://example.com/blog/article"
+
+
+def test_absolute_redirect_url():
+    location = "https://other-example.com/page"
+
+    result = validate_redirect_url(BASE_URL, location)
+
+    assert result == "https://other-example.com/page"
+
+
+def test_relative_redirect_path():
+    location = "next-page"
+
+    result = validate_redirect_url(BASE_URL, location)
+
+    assert result == "https://example.com/blog/next-page"
+
+
+def test_root_relative_redirect_path():
+    location = "/about"
+
+    result = validate_redirect_url(BASE_URL, location)
+
+    assert result == "https://example.com/about"
+
+
+def test_redirect_to_localhost_is_rejected():
+    location = "http://localhost/admin"
+
+    with pytest.raises(ValueError):
+        validate_redirect_url(BASE_URL, location)
+
+
+def test_redirect_to_private_ip_is_rejected():
+    location = "http://192.168.1.1/admin"
+
+    with pytest.raises(ValueError):
+        validate_redirect_url(BASE_URL, location)
+
+
+def test_redirect_to_unsupported_scheme_is_rejected():
+    location = "ftp://example.com/file"
+
+    with pytest.raises(ValueError):
+        validate_redirect_url(BASE_URL, location)
+
+
+def test_redirect_with_invalid_port_is_rejected():
+    location = "https://example.com:99999/page"
+
+    with pytest.raises(ValueError):
+        validate_redirect_url(BASE_URL, location)
+
+
+def test_empty_redirect_location_is_rejected():
+    with pytest.raises(ValueError):
+        validate_redirect_url(BASE_URL, "")
+
+
+# Response Content-Type validation tests
+def test_accepts_html_content_type():
+    validate_response_content_type("text/html")
+
+
+def test_accepts_html_with_charset():
+    validate_response_content_type("text/html; charset=utf-8")
+
+
+def test_accepts_html_case_insensitively():
+    validate_response_content_type("Text/HTML; Charset=UTF-8")
+
+
+def test_rejects_json_content_type():
+    with pytest.raises(ValueError, match="Unsupported"):
+        validate_response_content_type("application/json")
+
+
+def test_rejects_png_content_type():
+    with pytest.raises(ValueError, match="Unsupported"):
+        validate_response_content_type("image/png")
+
+
+def test_rejects_missing_content_type():
+    with pytest.raises(ValueError, match="Missing"):
+        validate_response_content_type(None)
+
+
+def test_rejects_empty_content_type():
+    with pytest.raises(ValueError, match="Missing"):
+        validate_response_content_type("")
+
+
+def test_rejects_whitespace_content_type():
+    with pytest.raises(ValueError, match="Missing"):
+        validate_response_content_type("   ")
+
+
+def test_invalid_current_url_is_rejected():
+    with pytest.raises(ValueError, match="Invalid current URL"):
+        validate_redirect_url(
+            "http://localhost/page",
+            "/about",
+        )
+
+
+def test_unsupported_current_url_scheme_is_rejected():
+    with pytest.raises(ValueError, match="Invalid current URL"):
+        validate_redirect_url(
+            "ftp://example.com/page",
+            "/about",
+        )
+
+
+def test_empty_current_url_is_rejected():
+    with pytest.raises(ValueError, match="Current URL"):
+        validate_redirect_url("", "/about")
