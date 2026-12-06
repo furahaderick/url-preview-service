@@ -2,7 +2,7 @@ import asyncio
 import ipaddress
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 _INTERNAL_SUFFIXES = (
     ".localhost",
@@ -188,3 +188,59 @@ async def resolve_and_validate_hostname(
             validated_ips.append(ip_string)
 
     return validated_ips
+
+
+def validate_redirect_url(
+    current_url: str,
+    location: str,
+) -> str:
+    """
+    Resolve and validate a redirect URL.
+
+    Both the current URL and redirect destination must be valid.
+
+    DNS resolution is intentionally not performed here.
+
+    Raises:
+        ValueError: If either URL is invalid.
+    """
+    if not isinstance(current_url, str) or not current_url.strip():
+        raise ValueError("Current URL cannot be empty")
+
+    if not validate_url(current_url):
+        raise ValueError(f"Invalid current URL: {current_url}")
+
+    if not isinstance(location, str) or not location.strip():
+        raise ValueError("Redirect location cannot be empty")
+
+    try:
+        resolved_url = urljoin(current_url, location.strip())
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid redirect URL") from exc
+
+    if not validate_url(resolved_url):
+        raise ValueError(f"Redirect URL is not allowed: {resolved_url}")
+
+    return resolved_url
+
+
+def validate_response_content_type(
+    content_type: str | None,
+) -> None:
+    """
+    Validate that the response content type is HTML.
+
+    Accepts:
+        text/html
+        text/html; charset=utf-8
+
+    Raises:
+        ValueError: If the content type is missing or unsupported.
+    """
+    if not content_type or not content_type.strip():
+        raise ValueError("Missing response Content-Type header")
+
+    media_type = content_type.split(";", maxsplit=1)[0].strip().lower()
+
+    if media_type != "text/html":
+        raise ValueError(f"Unsupported response Content-Type: {content_type}")
