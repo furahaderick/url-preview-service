@@ -1,4 +1,4 @@
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 from pydantic import AnyHttpUrl
@@ -74,11 +74,9 @@ def _get_favicon(soup: BeautifulSoup, page_url: str) -> str:
         raw_rel = link.get("rel")
         raw_href = link.get("href")
 
-        # Skip missing or invalid attributes.
         if raw_rel is None or raw_href is None:
             continue
 
-        # Normalize rel into a list of strings.
         if isinstance(raw_rel, str):
             rel = raw_rel.split()
         elif isinstance(raw_rel, list):
@@ -96,15 +94,33 @@ def _get_favicon(soup: BeautifulSoup, page_url: str) -> str:
         if "icon" in normalized_rel:
             icon_links.append((normalized_rel, href))
 
+    def get_valid_url(href: str) -> str | None:
+        resolved_url = urljoin(page_url, href)
+        parsed_url = urlparse(resolved_url)
+
+        if parsed_url.scheme.lower() not in ("http", "https"):
+            return None
+
+        if not parsed_url.netloc:
+            return None
+
+        return resolved_url
+
     # 1. Prefer rel="icon".
     for rel, href in icon_links:
         if "icon" in rel and "shortcut" not in rel:
-            return urljoin(page_url, href)
+            valid_url = get_valid_url(href)
+
+            if valid_url:
+                return valid_url
 
     # 2. Fall back to rel="shortcut icon".
     for rel, href in icon_links:
         if "shortcut" in rel and "icon" in rel:
-            return urljoin(page_url, href)
+            valid_url = get_valid_url(href)
+
+            if valid_url:
+                return valid_url
 
     # 3. Default favicon.
     return urljoin(page_url, "/favicon.ico")
