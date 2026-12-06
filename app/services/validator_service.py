@@ -122,20 +122,18 @@ def validate_url(url: str) -> bool:
         return False
 
 
-async def resolve_and_validate_hostname(hostname: str) -> list[str]:
+DNS_TIMEOUT_SECONDS = 5
+
+
+async def resolve_and_validate_hostname(
+    hostname: str,
+) -> list[str]:
     """
     Resolve a hostname asynchronously and validate all returned IPs.
 
-    Rejects the hostname if:
-    - DNS resolution fails.
-    - No IP addresses are returned.
-    - Any returned IP address is not globally routable.
-
-    Returns:
-        A list of validated IP address strings.
-
     Raises:
-        ValueError: If the hostname cannot be safely resolved.
+        ValueError: If DNS resolution fails or returns unsafe IPs.
+        TimeoutError: If DNS resolution exceeds the timeout.
     """
     if not isinstance(hostname, str) or not hostname.strip():
         raise ValueError("Hostname must be a non-empty string")
@@ -145,12 +143,20 @@ async def resolve_and_validate_hostname(hostname: str) -> list[str]:
     try:
         loop = asyncio.get_running_loop()
 
-        results = await loop.getaddrinfo(
-            hostname,
-            None,
-            family=socket.AF_UNSPEC,
-            type=socket.SOCK_STREAM,
+        results = await asyncio.wait_for(
+            loop.getaddrinfo(
+                hostname,
+                None,
+                family=socket.AF_UNSPEC,
+                type=socket.SOCK_STREAM,
+            ),
+            timeout=DNS_TIMEOUT_SECONDS,
         )
+
+    except TimeoutError as exc:
+        raise TimeoutError(
+            f"DNS resolution timed out for hostname: {hostname}"
+        ) from exc
 
     except (socket.gaierror, OSError) as exc:
         raise ValueError(f"DNS resolution failed for hostname: {hostname}") from exc
